@@ -3,7 +3,8 @@
 	"package": "com.supermanflight.client.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"client": [
-		"CameraMixin"
+		"CameraMixin",
+		"HumanoidModelMixin"
 	],
 	"injectors": {
 		"defaultRequire": 0

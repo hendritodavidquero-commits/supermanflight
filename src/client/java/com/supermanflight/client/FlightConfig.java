@@ -51,4 +51,18 @@ public final class FlightConfig {
 	public static final float ROLL_PER_YAW = 1.2f;
 	/** Si la inclinación te sale al revés, cambia a -1.0f */
 	public static final float ROLL_SIGN = 1.0f;
+
+	// ---- Vista de cámara al volar ----
+	/** Al empezar a volar pasa solo a tercera persona (por detrás) y al aterrizar vuelve a la vista que tenías. */
+	public static final boolean AUTO_THIRD_PERSON = true;
+
+	// ---- Postura de vuelo del personaje ----
+	/** Activa la postura de vuelo (cuerpo horizontal y brazos hacia adelante). */
+	public static final boolean FLIGHT_POSE = true;
+	/** Qué tan rápido se mezcla con la animación normal (0.12 = ~8 frames). Más bajo = transición más lenta. */
+	public static final float POSE_BLEND_SPEED = 0.12f;
+	/** Cuánto levanta la cabeza para mirar hacia adelante (radianes). */
+	public static final float HEAD_BEND = 0.55f;
+	/** Cuánto separa los brazos hacia los lados (radianes). 0 = totalmente juntos. */
+	public static final float ARM_SPLAY = 0.08f;
 }

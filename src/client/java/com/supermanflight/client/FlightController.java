@@ -2,6 +2,7 @@ package com.supermanflight.client;
 
 import com.supermanflight.FlightStatePayload;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.OptionInstance;
 import net.minecraft.client.Options;
@@ -24,6 +25,9 @@ public final class FlightController {
 	private static Vec3 vel = Vec3.ZERO;
 	private static int flightTicks;
 	private static float lastYaw;
+
+	/** Vista de cámara que tenías antes de despegar (null = no la hemos tocado). */
+	private static CameraType previousCamera;
 
 	// Cámara
 	private static float rollFiltered;
@@ -146,6 +150,8 @@ public final class FlightController {
 		lastYaw = player.getYRot();
 		player.setNoGravity(true);
 		sendState(true);
+		FlightVisuals.setFlying(player.getUUID(), true);
+		enterCinematicCamera();
 		player.displayClientMessage(Component.translatable("message.supermanflight.on"), true);
 	}
 
@@ -156,6 +162,8 @@ public final class FlightController {
 		player.setDeltaMovement(vel.scale(momentum));
 		vel = Vec3.ZERO;
 		sendState(false);
+		FlightVisuals.setFlying(player.getUUID(), false);
+		restoreCamera();
 		if (notify) {
 			player.displayClientMessage(Component.translatable("message.supermanflight.off"), true);
 		}
@@ -176,11 +184,33 @@ public final class FlightController {
 		rollFiltered = 0.0f;
 		rollRender = 0.0f;
 		restoreFov(mc);
+		restoreCamera();
+		FlightVisuals.clear();
 	}
 
 	private static void sendState(boolean state) {
 		if (ClientPlayNetworking.canSend(FlightStatePayload.TYPE)) {
 			ClientPlayNetworking.send(new FlightStatePayload(state));
+		}
+	}
+
+	// ------------------------------------------------------------------ Vista de cámara
+
+	/** Pasa a tercera persona (por detrás) recordando la vista anterior. */
+	private static void enterCinematicCamera() {
+		if (!FlightConfig.AUTO_THIRD_PERSON) {
+			return;
+		}
+		Minecraft mc = Minecraft.getInstance();
+		previousCamera = mc.options.getCameraType();
+		mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
+	}
+
+	/** Devuelve la cámara a la vista que tenías antes de volar. */
+	private static void restoreCamera() {
+		if (previousCamera != null) {
+			Minecraft.getInstance().options.setCameraType(previousCamera);
+			previousCamera = null;
 		}
 	}
 

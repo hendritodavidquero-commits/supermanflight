@@ -6,7 +6,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.networking.v1.EntityTrackingEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
+import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.resources.ResourceLocation;
@@ -17,8 +19,9 @@ import org.slf4j.LoggerFactory;
 /**
  * Parte "común" del mod (cliente + servidor).
  *
- * El vuelo en sí se calcula en el cliente (ver FlightController). El servidor solo
- * necesita saber QUIÉN está volando para no aplicarle daño por caída mientras vuela.
+ * El vuelo en sí se calcula en el cliente (ver FlightController). El servidor solo:
+ *  - sabe QUIÉN está volando para no aplicarle daño por caída;
+ *  - avisa al resto de jugadores cercanos para que vean su postura de vuelo.
  */
 public class SupermanFlight implements ModInitializer {
 	public static final String MOD_ID = "supermanflight";
@@ -33,8 +36,10 @@ public class SupermanFlight implements ModInitializer {
 
 	@Override
 	public void onInitialize() {
-		// El cliente avisa al servidor cuando empieza / termina de volar.
+		// Cliente -> servidor: "empiezo / dejo de volar".
 		PayloadTypeRegistry.playC2S().register(FlightStatePayload.TYPE, FlightStatePayload.CODEC);
+		// Servidor -> clientes: "este jugador vuela / ya no vuela".
+		PayloadTypeRegistry.playS2C().register(FlightBroadcastPayload.TYPE, FlightBroadcastPayload.CODEC);
 
 		ServerPlayNetworking.registerGlobalReceiver(FlightStatePayload.TYPE, (payload, context) -> {
 			ServerPlayer player = context.player();
@@ -42,6 +47,23 @@ public class SupermanFlight implements ModInitializer {
 				FLYING_PLAYERS.add(player.getUUID());
 			} else {
 				FLYING_PLAYERS.remove(player.getUUID());
+			}
+
+			// Avisamos a los jugadores que tienen a este jugador a la vista.
+			FlightBroadcastPayload out = new FlightBroadcastPayload(player.getUUID(), payload.flying());
+			for (ServerPlayer other : PlayerLookup.tracking(player)) {
+				if (ServerPlayNetworking.canSend(other, FlightBroadcastPayload.TYPE)) {
+					ServerPlayNetworking.send(other, out);
+				}
+			}
+		});
+
+		// Cuando alguien empieza a ver a otro jugador, le decimos si está volando o no.
+		EntityTrackingEvents.START_TRACKING.register((trackedEntity, viewer) -> {
+			if (trackedEntity instanceof ServerPlayer tracked
+				&& ServerPlayNetworking.canSend(viewer, FlightBroadcastPayload.TYPE)) {
+				ServerPlayNetworking.send(viewer,
+					new FlightBroadcastPayload(tracked.getUUID(), FLYING_PLAYERS.contains(tracked.getUUID())));
 			}
 		});
 
