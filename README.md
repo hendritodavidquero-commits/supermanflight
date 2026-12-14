@@ -12,6 +12,13 @@ Mod de vuelo estilo Superman para Minecraft 1.21 (Fabric):
 - Cámara automática: al despegar pasa sola a tercera persona (por detrás) y al aterrizar vuelve
   a la vista que tenías antes.
 - Otros jugadores también ven tu postura de vuelo (el mod debe estar en el servidor y en sus clientes).
+- Dos animaciones: IDLE (flotando de pie, brazos relajados, balanceo suave) cuando casi no te mueves, y
+  VOLANDO (cuerpo horizontal, brazos hacia adelante) cuando vas rápido. Se mezclan según tu velocidad.
+- Primera persona: se ven los dos brazos mientras vuelas (más bajos en idle, adelantados al volar).
+- Vuelo supersónico: a velocidad máxima la cámara tiembla ligeramente (solo visual, el control no cambia) y
+  al cruzar la barrera del sonido hay estampido sónico (partícula + sonido) con un golpe de FOV.
+- Estela: hilo de energía y vapor detrás del personaje, chispas eléctricas a velocidad supersónica
+  y motas de viento que pasan delante de ti.
 
 ## Controles
 
@@ -26,8 +33,8 @@ Mod de vuelo estilo Superman para Minecraft 1.21 (Fabric):
 
 Para aterrizar: baja hasta tocar el suelo sin pulsar W ni Espacio.
 
-Si pulsas F5 mientras vuelas para pasar a primera persona, la postura de vuelo no se dibuja
-(en primera persona solo se ve tu mano) y se vuelve a ver al regresar a tercera persona.
+En primera persona (F5) se dibujan los dos brazos en lugar del cuerpo completo, y los objetos que
+llevas en la mano no se ven mientras vuelas. Para llegar a la velocidad supersónica mantén Ctrl + W.
 
 ## Cómo conseguir el .jar
 
@@ -39,7 +46,7 @@ renombrar este zip a .jar NO funciona: hay que compilarlo primero.
 2. Abre una terminal en esta carpeta y ejecuta:
    - Windows:   `gradlew build`
    - Mac/Linux: `./gradlew build`
-3. Tu mod queda en `build/libs/supermanflight-1.1.0.jar` (NO uses el que acaba en `-sources`).
+3. Tu mod queda en `build/libs/supermanflight-1.2.0.jar` (NO uses el que acaba en `-sources`).
    La primera vez tarda varios minutos porque descarga Minecraft y las librerías.
 
 ### Opción B: sin instalar nada (GitHub)
@@ -63,6 +70,11 @@ Cambia los números y vuelve a compilar. Por ejemplo:
 - `AUTO_THIRD_PERSON = false` desactiva el cambio automático de cámara.
 - `FLIGHT_POSE = false` desactiva la postura de vuelo.
 - `ARM_SPLAY` separa o junta más los brazos; `HEAD_BEND` cambia cuánto levanta la cabeza.
+- `SUPERSONIC_SPEED` y `SHAKE_MAX_DEG`: desde qué velocidad tiembla la cámara y cuánto (0 = sin temblor).
+- `SONIC_BOOM_EFFECT = false` quita el estampido; `TRAIL_ENABLED = false` quita la estela.
+- `IDLE_SPEED` / `FLY_POSE_SPEED`: velocidades a las que cambia entre idle y volando.
+- `FP_FLY_*` / `FP_IDLE_*`: posición de los brazos en primera persona (si se ven muy altos o muy
+  pegados, cambia estos números).
 Si la cámara se inclina al revés en los giros, cambia `ROLL_SIGN` a `-1.0f`.
 
 ## Notas

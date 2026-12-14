@@ -37,7 +37,7 @@ public final class FlightConfig {
 
 	// ---- Giro: cuánto gira la velocidad hacia donde miras (menos = giros más amplios, más inercia) ----
 	public static final double STEER_BASE = 0.16;
-	public static final double STEER_MIN = 0.025;
+	public static final double STEER_MIN = 0.04;   // piso del giro a máxima velocidad: nunca pierdes el control
 	public static final double STEER_MAX = 0.14;
 
 	// ---- Cámara cinematográfica ----
@@ -65,4 +65,42 @@ public final class FlightConfig {
 	public static final float HEAD_BEND = 0.55f;
 	/** Cuánto separa los brazos hacia los lados (radianes). 0 = totalmente juntos. */
 	public static final float ARM_SPLAY = 0.08f;
+
+	// ---- Vuelo supersónico ----
+	/** Desde esta velocidad (bloques/tick) empieza el temblor de cámara y suena el estampido. 3.4 = 68 bloques/s. */
+	public static final double SUPERSONIC_SPEED = 3.4;
+	/** Temblor máximo de la cámara en grados (solo visual: no cambia hacia dónde apuntas ni cómo se maneja). */
+	public static final float SHAKE_MAX_DEG = 0.7f;
+	/** Estampido sónico (partícula + sonido) al cruzar a velocidad supersónica. */
+	public static final boolean SONIC_BOOM_EFFECT = true;
+	/** Sacudida extra que dura un instante al cruzar la barrera del sonido. */
+	public static final float BOOM_SHAKE_BURST = 1.0f;
+	/** Golpe de FOV extra al cruzar la barrera del sonido (grados). */
+	public static final double BOOM_FOV_KICK = 10.0;
+
+	// ---- Estela y partículas ----
+	public static final boolean TRAIL_ENABLED = true;
+	/** Velocidad mínima (bloques/tick) para que se dibuje la estela. */
+	public static final double TRAIL_MIN_SPEED = 0.35;
+	/** Velocidad mínima para las motas de viento que pasan delante de ti. */
+	public static final double WIND_MIN_SPEED = 1.8;
+
+	// ---- Idle (flotando) vs volando ----
+	/** Por debajo de esta velocidad (bloques/tick) el personaje está en idle: flotando de pie. */
+	public static final double IDLE_SPEED = 0.25;
+	/** A partir de esta velocidad el personaje está en la postura completa de vuelo. */
+	public static final double FLY_POSE_SPEED = 0.7;
+	/** Rapidez de la transición idle <-> volando (más bajo = más lenta). */
+	public static final float MOVE_BLEND_SPEED = 0.07f;
+
+	// ---- Brazos en primera persona ----
+	public static final boolean FIRST_PERSON_ARMS = true;
+	/** Desplazamiento de los brazos en primera persona (hacia el centro, arriba, adelante) al VOLAR. */
+	public static final float FP_FLY_X = 0.12f;
+	public static final float FP_FLY_Y = 0.12f;
+	public static final float FP_FLY_Z = -0.25f;
+	/** Lo mismo en IDLE (flotando quieto): brazos más bajos y relajados. */
+	public static final float FP_IDLE_X = 0.0f;
+	public static final float FP_IDLE_Y = -0.05f;
+	public static final float FP_IDLE_Z = 0.0f;
 }
