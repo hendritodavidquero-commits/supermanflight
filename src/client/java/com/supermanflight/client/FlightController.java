@@ -1,0 +1,312 @@
+package com.supermanflight.client;
+
+import com.supermanflight.FlightStatePayload;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.OptionInstance;
+import net.minecraft.client.Options;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Física y cámara del vuelo. Todo corre en el cliente:
+ *  - START_CLIENT_TICK: leemos teclas y calculamos la velocidad deseada (antes de que Minecraft mueva al jugador).
+ *  - END_CLIENT_TICK:   miramos choques y actualizamos FOV / inclinación / partículas.
+ */
+public final class FlightController {
+	private FlightController() {}
+
+	private static boolean flying;
+	/** Nuestra velocidad "real" en bloques/tick (no dependemos de la fricción de Minecraft). */
+	private static Vec3 vel = Vec3.ZERO;
+	private static int flightTicks;
+	private static float lastYaw;
+
+	// Cámara
+	private static float rollFiltered;
+	private static float rollRender;
+	private static int baseFov = -1;
+	private static double fovExtra;
+
+	// ------------------------------------------------------------------ API para el mixin de cámara
+
+	/** Inclinación (en grados) a aplicar a la cámara este frame, suavizada por frame. */
+	public static float nextRenderRoll() {
+		rollRender += (rollFiltered - rollRender) * 0.15f;
+		if (Math.abs(rollRender) < 0.01f && Math.abs(rollFiltered) < 0.01f) {
+			rollRender = 0.0f;
+		}
+		return rollRender * FlightConfig.ROLL_SIGN;
+	}
+
+	// ------------------------------------------------------------------ Ticks
+
+	public static void onStartTick(Minecraft mc) {
+		LocalPlayer player = mc.player;
+		if (player == null || mc.level == null) {
+			if (flying) {
+				reset(mc);
+			}
+			return;
+		}
+
+		while (SupermanFlightClient.toggleKey.consumeClick()) {
+			if (flying) {
+				stop(player, 0.5, true);
+			} else {
+				start(player);
+			}
+		}
+
+		if (!flying || mc.isPaused()) {
+			return;
+		}
+
+		if (mustStop(player)) {
+			stop(player, 0.5, true);
+			return;
+		}
+
+		step(mc, player);
+	}
+
+	public static void onEndTick(Minecraft mc) {
+		LocalPlayer player = mc.player;
+		if (player == null) {
+			return;
+		}
+
+		if (flying) {
+			// Si chocamos con algo, Minecraft pone a 0 la velocidad en ese eje: lo copiamos a nuestra velocidad.
+			Vec3 after = player.getDeltaMovement();
+			double nx = vel.x;
+			double ny = vel.y;
+			double nz = vel.z;
+			if (player.horizontalCollision) {
+				if (Math.abs(after.x) < 1.0E-5) {
+					nx = 0.0;
+				}
+				if (Math.abs(after.z) < 1.0E-5) {
+					nz = 0.0;
+				}
+			}
+			if (player.verticalCollision) {
+				if (Math.abs(after.y) < 1.0E-5) {
+					ny = 0.0;
+				}
+				nx *= 0.95;
+				nz *= 0.95;
+			}
+			vel = new Vec3(nx, ny, nz);
+		}
+
+		double speed = flying ? vel.length() : 0.0;
+		updateCamera(mc, player, speed);
+
+		// Estela de nubes al ir muy rápido (se ve en tercera persona).
+		if (flying && speed > 1.5 && mc.level != null && (flightTicks & 1) == 0) {
+			Vec3 back = vel.normalize().scale(-1.5);
+			double rx = player.getRandom().nextGaussian() * 0.3;
+			double ry = player.getRandom().nextGaussian() * 0.3;
+			double rz = player.getRandom().nextGaussian() * 0.3;
+			mc.level.addParticle(ParticleTypes.CLOUD,
+				player.getX() + back.x + rx,
+				player.getY() + 1.0 + back.y + ry,
+				player.getZ() + back.z + rz,
+				0.0, 0.0, 0.0);
+		}
+	}
+
+	// ------------------------------------------------------------------ Inicio / fin del vuelo
+
+	private static void start(LocalPlayer player) {
+		if (!player.isAlive() || player.isSpectator() || player.getAbilities().flying || player.isPassenger()
+			|| player.isInWater() || player.isInLava() || player.isFallFlying()) {
+			player.displayClientMessage(Component.translatable("message.supermanflight.cannot"), true);
+			return;
+		}
+
+		Vec3 look = player.getLookAngle();
+		Vec3 current = player.getDeltaMovement();
+		if (player.onGround()) {
+			// Despegue desde el suelo: impulso hacia arriba y un empujoncito hacia donde miras.
+			Vec3 horizontal = new Vec3(look.x, 0.0, look.z);
+			horizontal = horizontal.lengthSqr() > 1.0E-4 ? horizontal.normalize().scale(0.12) : Vec3.ZERO;
+			vel = new Vec3(horizontal.x, FlightConfig.TAKEOFF_IMPULSE, horizontal.z);
+		} else {
+			// Ya estabas en el aire: conservamos el impulso y amortiguamos la caída.
+			vel = new Vec3(current.x, current.y * 0.3, current.z);
+		}
+
+		flying = true;
+		flightTicks = 0;
+		lastYaw = player.getYRot();
+		player.setNoGravity(true);
+		sendState(true);
+		player.displayClientMessage(Component.translatable("message.supermanflight.on"), true);
+	}
+
+	/** @param momentum fracción de la velocidad que conservas al dejar de volar (0 = te quedas clavado). */
+	private static void stop(LocalPlayer player, double momentum, boolean notify) {
+		flying = false;
+		player.setNoGravity(false);
+		player.setDeltaMovement(vel.scale(momentum));
+		vel = Vec3.ZERO;
+		sendState(false);
+		if (notify) {
+			player.displayClientMessage(Component.translatable("message.supermanflight.off"), true);
+		}
+	}
+
+	private static boolean mustStop(LocalPlayer player) {
+		return !player.isAlive() || player.isSpectator() || player.isPassenger() || player.isInWater()
+			|| player.isInLava() || player.isFallFlying() || player.getAbilities().flying;
+	}
+
+	/** Limpia todo (al desconectarse, cambiar de mundo, etc.). */
+	public static void reset(Minecraft mc) {
+		if (flying && mc.player != null) {
+			mc.player.setNoGravity(false);
+		}
+		flying = false;
+		vel = Vec3.ZERO;
+		rollFiltered = 0.0f;
+		rollRender = 0.0f;
+		restoreFov(mc);
+	}
+
+	private static void sendState(boolean state) {
+		if (ClientPlayNetworking.canSend(FlightStatePayload.TYPE)) {
+			ClientPlayNetworking.send(new FlightStatePayload(state));
+		}
+	}
+
+	// ------------------------------------------------------------------ Física
+
+	private static void step(Minecraft mc, LocalPlayer player) {
+		Options o = mc.options;
+		boolean fwd = o.keyUp.isDown();
+		boolean back = o.keyDown.isDown();
+		boolean boost = o.keySprint.isDown();
+		boolean up = o.keyJump.isDown();
+		boolean down = o.keyShift.isDown();
+
+		flightTicks++;
+
+		// Aterrizaje: tocas el suelo, sin empujar ni subir => se acaba el vuelo.
+		if (flightTicks > 10 && player.onGround() && !fwd && !up) {
+			stop(player, 0.0, true);
+			return;
+		}
+
+		Vec3 look = player.getLookAngle();
+		double speed = vel.length();
+		double max = boost ? FlightConfig.BOOST_SPEED : FlightConfig.CRUISE_SPEED;
+
+		if (fwd) {
+			Vec3 dir = look;
+			// Pegado al suelo no intentes meterte dentro: usa solo la parte horizontal de la mirada.
+			if (player.onGround() && dir.y < 0.0) {
+				Vec3 flat = new Vec3(dir.x, 0.0, dir.z);
+				if (flat.lengthSqr() > 1.0E-4) {
+					dir = flat.normalize();
+				}
+			}
+
+			if (speed < max) {
+				double headroom = 1.0 - speed / max;
+				double accel = boost ? FlightConfig.BOOST_ACCEL : FlightConfig.ACCEL;
+				speed = Math.min(max, speed + accel * (0.3 + 0.7 * headroom));
+			} else {
+				speed = Math.max(max, speed - 0.03);
+			}
+
+			// La dirección actual gira poco a poco hacia donde miras (más lento cuanto más rápido vas).
+			Vec3 heading = (speed > 0.05 && vel.lengthSqr() > 1.0E-6) ? vel.normalize() : dir;
+			double steer = Mth.clamp(FlightConfig.STEER_BASE / (1.0 + 0.6 * speed),
+				FlightConfig.STEER_MIN, FlightConfig.STEER_MAX);
+			Vec3 newHeading = heading.lerp(dir, steer);
+			newHeading = newHeading.lengthSqr() > 1.0E-6 ? newHeading.normalize() : dir;
+			vel = newHeading.scale(speed);
+		} else if (back) {
+			vel = vel.scale(FlightConfig.BRAKE);
+		} else {
+			// Inercia: a alta velocidad casi no frenas; a baja velocidad te quedas flotando.
+			vel = vel.scale(speed > FlightConfig.HOVER_THRESHOLD ? FlightConfig.COAST_DRAG : FlightConfig.HOVER_DRAG);
+		}
+
+		// Empuje vertical (subir / bajar en vertical, ideal para flotar).
+		double vy = vel.y;
+		if (up && vy < FlightConfig.VERTICAL_MAX) {
+			vy = Math.min(FlightConfig.VERTICAL_MAX, vy + FlightConfig.VERTICAL_THRUST);
+		}
+		if (down && vy > -FlightConfig.VERTICAL_MAX) {
+			vy = Math.max(-FlightConfig.VERTICAL_MAX, vy - FlightConfig.VERTICAL_THRUST);
+		}
+		vel = new Vec3(vel.x, vy, vel.z);
+
+		// Límite de seguridad.
+		if (vel.length() > 6.0) {
+			vel = vel.normalize().scale(6.0);
+		}
+
+		player.setDeltaMovement(vel);
+		player.setNoGravity(true);
+		player.fallDistance = 0;
+	}
+
+	// ------------------------------------------------------------------ Cámara (FOV + inclinación)
+
+	private static void updateCamera(Minecraft mc, LocalPlayer player, double speed) {
+		// Inclinación: cuanto más rápido giras la cámara, más te "recuestas" en la curva.
+		float yaw = player.getYRot();
+		float dYaw = Mth.wrapDegrees(yaw - lastYaw);
+		lastYaw = yaw;
+
+		float rollTarget = 0.0f;
+		if (flying) {
+			float raw = Mth.clamp(dYaw * FlightConfig.ROLL_PER_YAW, -FlightConfig.MAX_ROLL, FlightConfig.MAX_ROLL);
+			float speedFactor = (float) Mth.clamp(speed / 1.2, 0.0, 1.0);
+			rollTarget = raw * speedFactor;
+		}
+		rollFiltered += (rollTarget - rollFiltered) * 0.2f;
+
+		// FOV dinámico: se abre con la velocidad (efecto de "túnel de velocidad").
+		double targetExtra = flying ? Mth.clamp(speed * FlightConfig.FOV_PER_SPEED, 0.0, FlightConfig.FOV_MAX_EXTRA) : 0.0;
+		fovExtra += (targetExtra - fovExtra) * 0.12;
+		applyFov(mc);
+	}
+
+	private static void applyFov(Minecraft mc) {
+		OptionInstance<Integer> fov = mc.options.fov();
+		if (baseFov < 0) {
+			if (fovExtra < 0.5) {
+				return;
+			}
+			baseFov = fov.get();
+		}
+		if (!flying && fovExtra < 0.5) {
+			restoreFov(mc);
+			return;
+		}
+		int value = Mth.clamp((int) Math.round(baseFov + fovExtra), 30, 110);
+		if (value < baseFov) {
+			value = baseFov;
+		}
+		if (fov.get().intValue() != value) {
+			fov.set(value);
+		}
+	}
+
+	/** Devuelve el FOV que tenías antes de volar (para que no se quede guardado en las opciones). */
+	public static void restoreFov(Minecraft mc) {
+		if (baseFov >= 0) {
+			mc.options.fov().set(baseFov);
+			baseFov = -1;
+		}
+		fovExtra = 0.0;
+	}
+}
