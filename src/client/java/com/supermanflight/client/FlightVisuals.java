@@ -8,14 +8,19 @@ import java.util.concurrent.ConcurrentHashMap;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 
-/** Qué jugadores están volando (tú y los demás) y cuánto de "postura de vuelo" muestran ahora mismo (0..1). */
+/** Qué jugadores están volando (tú y los demás) y los valores suavizados que usan las animaciones. */
 public final class FlightVisuals {
 	private FlightVisuals() {}
 
 	private static final Set<UUID> FLYING = ConcurrentHashMap.newKeySet();
+	/** Cuánto de "postura de vuelo" se muestra (0..1) para entrar y salir suavemente de la animación normal. */
 	private static final Map<UUID, Float> BLEND = new ConcurrentHashMap<>();
 	/** 0 = idle (flotando), 1 = volando en movimiento. */
 	private static final Map<UUID, Float> MOVE = new ConcurrentHashMap<>();
+	/** Inclinación suavizada del cuerpo (radianes, positivo = hacia abajo). */
+	private static final Map<UUID, Float> PITCH = new ConcurrentHashMap<>();
+	/** Momento (nanoTime) en que empezó la pose de aterrizaje heroico de cada jugador. */
+	private static final Map<UUID, Long> LANDING = new ConcurrentHashMap<>();
 
 	public static void setFlying(UUID id, boolean flying) {
 		if (flying) {
@@ -29,9 +34,9 @@ public final class FlightVisuals {
 		return FLYING.contains(id);
 	}
 
-	/** true si este jugador vuela o todavía está saliendo de la postura de vuelo. */
+	/** true si este jugador vuela o todavía está saliendo de alguna de las poses. */
 	public static boolean isActive(UUID id) {
-		return FLYING.contains(id) || BLEND.containsKey(id);
+		return FLYING.contains(id) || BLEND.containsKey(id) || LANDING.containsKey(id);
 	}
 
 	/** Acerca la mezcla un paso hacia 1 (volando) o hacia 0 (no volando) y devuelve el nuevo valor. */
@@ -43,6 +48,7 @@ public final class FlightVisuals {
 		if (next <= 0.0f) {
 			BLEND.remove(id);
 			MOVE.remove(id);
+			PITCH.remove(id);
 		} else {
 			BLEND.put(id, next);
 		}
@@ -67,9 +73,39 @@ public final class FlightVisuals {
 		return next;
 	}
 
+	/** Suaviza la inclinación del cuerpo para que no dé saltos (la primera vez empieza directamente en el objetivo). */
+	public static float smoothPitch(UUID id, float target) {
+		Float current = PITCH.get(id);
+		float next = current == null ? target : current + (target - current) * 0.25f;
+		PITCH.put(id, next);
+		return next;
+	}
+
+	public static void startLanding(UUID id) {
+		LANDING.put(id, System.nanoTime());
+	}
+
+	/** 0 = sin pose de aterrizaje; sube rápido a 1 al impactar y luego baja suavemente hasta 0. */
+	public static float landingFactor(UUID id) {
+		Long start = LANDING.get(id);
+		if (start == null) {
+			return 0.0f;
+		}
+		float seconds = (System.nanoTime() - start) / 1.0E9f;
+		float total = FlightConfig.LANDING_POSE_SECONDS;
+		if (seconds >= total) {
+			LANDING.remove(id);
+			return 0.0f;
+		}
+		float attack = 0.08f;
+		return seconds < attack ? seconds / attack : 1.0f - (seconds - attack) / (total - attack);
+	}
+
 	public static void clear() {
 		FLYING.clear();
 		BLEND.clear();
 		MOVE.clear();
+		PITCH.clear();
+		LANDING.clear();
 	}
 }

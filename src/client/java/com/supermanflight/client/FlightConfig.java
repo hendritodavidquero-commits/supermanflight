@@ -103,4 +103,25 @@ public final class FlightConfig {
 	public static final float FP_IDLE_X = 0.0f;
 	public static final float FP_IDLE_Y = -0.05f;
 	public static final float FP_IDLE_Z = 0.0f;
+
+	// ---- Frenado en seco / aterrizaje heroico (tecla X) ----
+	/** Cuánto se multiplica la velocidad cada tick durante el frenado en seco (0.5 = se corta a la mitad por tick). */
+	public static final double HARD_BRAKE = 0.5;
+	/** Cuántos ticks dura el frenado en seco tras pulsar la tecla. */
+	public static final int BRAKE_TICKS = 8;
+	/** Si vas más lento que esto, la tecla inicia la picada del aterrizaje heroico (en vez de frenar). */
+	public static final double SLAM_ARM_SPEED = 0.5;
+	/** Velocidad máxima de la picada (bloques/tick) y cuánto acelera hacia abajo cada tick. */
+	public static final double SLAM_SPEED = 3.2;
+	public static final double SLAM_ACCEL = 0.35;
+	/** Activa el aterrizaje heroico automático: al tocar el suelo en picada hay impacto (sin daño de caída). */
+	public static final boolean HEROIC_LANDING = true;
+	/** Velocidad de caída mínima (bloques/tick) para que haya efecto de impacto. */
+	public static final double HEROIC_MIN_IMPACT = 0.9;
+	/** Partículas, sonido y sacudida de cámara al impactar. */
+	public static final boolean IMPACT_EFFECT = true;
+	/** Cuánto dura la pose de aterrizaje (en agacharse y levantarse), en segundos. */
+	public static final float LANDING_POSE_SECONDS = 0.9f;
+	/** Ticks que la cámara se queda en tercera persona tras un aterrizaje heroico, para verlo. */
+	public static final int LANDING_CAMERA_TICKS = 18;
 }

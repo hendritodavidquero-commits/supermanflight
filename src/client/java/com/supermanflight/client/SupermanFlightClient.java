@@ -14,6 +14,8 @@ import org.lwjgl.glfw.GLFW;
 public class SupermanFlightClient implements ClientModInitializer {
 	/** Tecla para activar / desactivar el vuelo (G por defecto, se puede cambiar en Controles). */
 	public static KeyMapping toggleKey;
+	/** Frenado en seco (y, estando parado, aterrizaje heroico). X por defecto. */
+	public static KeyMapping brakeKey;
 
 	@Override
 	public void onInitializeClient() {
@@ -21,6 +23,13 @@ public class SupermanFlightClient implements ClientModInitializer {
 			"key.supermanflight.toggle",
 			InputConstants.Type.KEYSYM,
 			GLFW.GLFW_KEY_G,
+			"key.categories.supermanflight"
+		));
+
+		brakeKey = KeyBindingHelper.registerKeyBinding(new KeyMapping(
+			"key.supermanflight.brake",
+			InputConstants.Type.KEYSYM,
+			GLFW.GLFW_KEY_X,
 			"key.categories.supermanflight"
 		));
 

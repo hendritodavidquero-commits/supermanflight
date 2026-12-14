@@ -1,7 +1,11 @@
 {
 	"key.supermanflight.toggle": "Toggle flight",
+	"key.supermanflight.brake": "Emergency brake / Heroic landing",
 	"key.categories.supermanflight": "Superman Flight",
-	"message.supermanflight.on": "Flight enabled",
+	"message.supermanflight.on": "Flight enabled! Up, up and away!",
 	"message.supermanflight.off": "Flight disabled",
-	"message.supermanflight.cannot": "You can't fly right now"
+	"message.supermanflight.cannot": "You can't fly right now",
+	"message.supermanflight.brake": "Emergency brake!",
+	"message.supermanflight.slam": "Heroic landing!",
+	"message.supermanflight.guide": "\u2726 Welcome! You received the Superman Flight guide book (check your inventory) \u2726"
 }

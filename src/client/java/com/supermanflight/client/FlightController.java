@@ -7,13 +7,15 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.OptionInstance;
 import net.minecraft.client.Options;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -46,6 +48,13 @@ public final class FlightController {
 	private static float shakeBurst;
 	private static float shakeRender;
 	private static boolean sonicArmed = true;
+
+	// Frenado en seco / aterrizaje heroico
+	private static final SoundEvent IMPACT_SOUND = SoundEvent.createVariableRangeEvent(
+		ResourceLocation.fromNamespaceAndPath("minecraft", "entity.generic.explode"));
+	private static int brakeTicks;
+	private static boolean slamming;
+	private static int cameraRestoreDelay;
 
 	// ------------------------------------------------------------------ API para el mixin de cámara
 
@@ -87,6 +96,12 @@ public final class FlightController {
 			}
 		}
 
+		while (SupermanFlightClient.brakeKey.consumeClick()) {
+			if (flying) {
+				onBrakeKey(mc, player);
+			}
+		}
+
 		if (!flying || mc.isPaused()) {
 			return;
 		}
@@ -102,6 +117,18 @@ public final class FlightController {
 	public static void onEndTick(Minecraft mc) {
 		LocalPlayer player = mc.player;
 		if (player == null) {
+			return;
+		}
+
+		// Tras un aterrizaje heroico la cámara se queda un momento en tercera persona para verlo.
+		if (cameraRestoreDelay > 0 && --cameraRestoreDelay == 0) {
+			restoreCamera();
+		}
+
+		// Aterrizaje heroico: tocas el suelo en picada rápida.
+		if (flying && FlightConfig.HEROIC_LANDING && player.verticalCollision && player.onGround()
+			&& vel.y < -FlightConfig.HEROIC_MIN_IMPACT) {
+			heroicLanding(mc, player, -vel.y);
 			return;
 		}
 
@@ -134,6 +161,86 @@ public final class FlightController {
 
 		updateSupersonic(mc, player, speed);
 		spawnTrail(mc, player, speed);
+	}
+
+	// ------------------------------------------------------------------ Frenado en seco / aterrizaje heroico
+
+	/** Tecla X: a velocidad frenas en seco; ya parado, inicias la picada del aterrizaje heroico (X otra vez la cancela). */
+	private static void onBrakeKey(Minecraft mc, LocalPlayer player) {
+		if (slamming) {
+			slamming = false;
+			return;
+		}
+		double speed = vel.length();
+		if (speed < FlightConfig.SLAM_ARM_SPEED) {
+			slamming = true;
+			player.displayClientMessage(FlightText.slam(), true);
+			return;
+		}
+		brakeTicks = FlightConfig.BRAKE_TICKS;
+		player.displayClientMessage(FlightText.brake(), true);
+		brakeBurst(mc, player, speed);
+	}
+
+	/** Nubes de frenado y una sacudida corta, más fuertes cuanto más rápido ibas. */
+	private static void brakeBurst(Minecraft mc, LocalPlayer player, double speed) {
+		if (mc.level == null) {
+			return;
+		}
+		double power = Mth.clamp(speed / FlightConfig.BOOST_SPEED, 0.0, 1.0);
+		Vec3 heading = vel.lengthSqr() > 1.0E-6 ? vel.normalize() : player.getLookAngle();
+		RandomSource rnd = player.getRandom();
+		double cx = player.getX() + heading.x * 1.2;
+		double cy = player.getY() + 0.9 + heading.y * 1.2;
+		double cz = player.getZ() + heading.z * 1.2;
+		int count = 10 + (int) (power * 20.0);
+		for (int i = 0; i < count; i++) {
+			mc.level.addParticle(ParticleTypes.CLOUD, cx, cy, cz,
+				rnd.nextGaussian() * 0.12 + heading.x * 0.25 * power,
+				rnd.nextGaussian() * 0.12 + heading.y * 0.25 * power,
+				rnd.nextGaussian() * 0.12 + heading.z * 0.25 * power);
+		}
+		shakeBurst = Math.max(shakeBurst, 0.3f + 0.5f * (float) power);
+		fovExtra *= 0.4;
+	}
+
+	/** Impacto al tocar el suelo en picada: onda de polvo, sonido y sacudida. Sin daño de caída. */
+	private static void heroicLanding(Minecraft mc, LocalPlayer player, double impact) {
+		if (mc.level != null && FlightConfig.IMPACT_EFFECT) {
+			double power = Mth.clamp((impact - FlightConfig.HEROIC_MIN_IMPACT)
+				/ (FlightConfig.SLAM_SPEED - FlightConfig.HEROIC_MIN_IMPACT), 0.0, 1.0);
+			BlockState below = mc.level.getBlockState(player.blockPosition().below());
+			ParticleOptions dust = below.isAir() ? ParticleTypes.POOF : new BlockParticleOption(ParticleTypes.BLOCK, below);
+			RandomSource rnd = player.getRandom();
+			double x = player.getX();
+			double y = player.getY() + 0.1;
+			double z = player.getZ();
+
+			// Anillo de trozos del bloque que pisas.
+			int count = 18 + (int) (power * 42.0);
+			for (int i = 0; i < count; i++) {
+				double angle = (Math.PI * 2.0) * i / count + rnd.nextDouble() * 0.2;
+				double sp = 0.10 + (0.12 + power * 0.30) * (0.5 + rnd.nextDouble() * 0.5);
+				mc.level.addParticle(dust, x, y, z,
+					Math.cos(angle) * sp, 0.04 + power * 0.18 * rnd.nextDouble(), Math.sin(angle) * sp);
+			}
+			// Onda de polvo.
+			for (int i = 0; i < 14; i++) {
+				double angle = (Math.PI * 2.0) * i / 14.0;
+				double sp = 0.20 + power * 0.30;
+				mc.level.addParticle(ParticleTypes.CLOUD, x, y, z, Math.cos(angle) * sp, 0.02, Math.sin(angle) * sp);
+			}
+			if (power > 0.4) {
+				mc.level.addParticle(ParticleTypes.EXPLOSION, x, y + 0.3, z, 0.0, 0.0, 0.0);
+			}
+			mc.level.playLocalSound(x, y, z, IMPACT_SOUND, SoundSource.PLAYERS,
+				0.5f + 0.4f * (float) power, 1.5f - 0.4f * (float) power, false);
+			shakeBurst = 0.5f + 0.9f * (float) power;
+		}
+
+		FlightVisuals.startLanding(player.getUUID());
+		stop(player, 0.0, false, true);
+		player.displayClientMessage(FlightText.slam(), true);
 	}
 
 	// ------------------------------------------------------------------ Supersónico y estela
@@ -243,7 +350,7 @@ public final class FlightController {
 	private static void start(LocalPlayer player) {
 		if (!player.isAlive() || player.isSpectator() || player.getAbilities().flying || player.isPassenger()
 			|| player.isInWater() || player.isInLava() || player.isFallFlying()) {
-			player.displayClientMessage(Component.translatable("message.supermanflight.cannot"), true);
+			player.displayClientMessage(FlightText.cannot(), true);
 			return;
 		}
 
@@ -260,26 +367,40 @@ public final class FlightController {
 		}
 
 		flying = true;
+		slamming = false;
+		brakeTicks = 0;
+		cameraRestoreDelay = 0;
 		flightTicks = 0;
 		lastYaw = player.getYRot();
 		player.setNoGravity(true);
 		sendState(true);
 		FlightVisuals.setFlying(player.getUUID(), true);
 		enterCinematicCamera();
-		player.displayClientMessage(Component.translatable("message.supermanflight.on"), true);
+		player.displayClientMessage(FlightText.flightOn(), true);
 	}
 
 	/** @param momentum fracción de la velocidad que conservas al dejar de volar (0 = te quedas clavado). */
 	private static void stop(LocalPlayer player, double momentum, boolean notify) {
+		stop(player, momentum, notify, false);
+	}
+
+	/** @param delayCamera si es true la cámara tarda unos ticks en volver a tu vista (para ver el aterrizaje). */
+	private static void stop(LocalPlayer player, double momentum, boolean notify, boolean delayCamera) {
 		flying = false;
+		slamming = false;
+		brakeTicks = 0;
 		player.setNoGravity(false);
 		player.setDeltaMovement(vel.scale(momentum));
 		vel = Vec3.ZERO;
 		sendState(false);
 		FlightVisuals.setFlying(player.getUUID(), false);
-		restoreCamera();
+		if (delayCamera) {
+			cameraRestoreDelay = FlightConfig.LANDING_CAMERA_TICKS;
+		} else {
+			restoreCamera();
+		}
 		if (notify) {
-			player.displayClientMessage(Component.translatable("message.supermanflight.off"), true);
+			player.displayClientMessage(FlightText.flightOff(), true);
 		}
 	}
 
@@ -301,6 +422,9 @@ public final class FlightController {
 		shakeBurst = 0.0f;
 		shakeRender = 0.0f;
 		sonicArmed = true;
+		slamming = false;
+		brakeTicks = 0;
+		cameraRestoreDelay = 0;
 		restoreFov(mc);
 		restoreCamera();
 		FlightVisuals.clear();
@@ -320,7 +444,9 @@ public final class FlightController {
 			return;
 		}
 		Minecraft mc = Minecraft.getInstance();
-		previousCamera = mc.options.getCameraType();
+		if (previousCamera == null) {
+			previousCamera = mc.options.getCameraType();
+		}
 		mc.options.setCameraType(CameraType.THIRD_PERSON_BACK);
 	}
 
@@ -347,6 +473,33 @@ public final class FlightController {
 		// Aterrizaje: tocas el suelo, sin empujar ni subir => se acaba el vuelo.
 		if (flightTicks > 10 && player.onGround() && !fwd && !up) {
 			stop(player, 0.0, true);
+			return;
+		}
+
+		// Picada del aterrizaje heroico: caes recto hacia el suelo a toda velocidad (Espacio la cancela).
+		if (slamming) {
+			if (up) {
+				slamming = false;
+			} else {
+				double vyDive = Math.max(vel.y - FlightConfig.SLAM_ACCEL, -FlightConfig.SLAM_SPEED);
+				vel = new Vec3(vel.x * 0.7, vyDive, vel.z * 0.7);
+				player.setDeltaMovement(vel);
+				player.setNoGravity(true);
+				player.fallDistance = 0;
+				return;
+			}
+		}
+
+		// Frenado en seco: la velocidad se corta en pocos ticks.
+		if (brakeTicks > 0) {
+			brakeTicks--;
+			vel = vel.scale(FlightConfig.HARD_BRAKE);
+			if (vel.lengthSqr() < 0.0004) {
+				vel = Vec3.ZERO;
+			}
+			player.setDeltaMovement(vel);
+			player.setNoGravity(true);
+			player.fallDistance = 0;
 			return;
 		}
 
@@ -399,6 +552,11 @@ public final class FlightController {
 		// Límite de seguridad.
 		if (vel.length() > 6.0) {
 			vel = vel.normalize().scale(6.0);
+		}
+
+		// Flotación estable: sin empuje y casi parado, te quedas completamente quieto en el aire.
+		if (!fwd && !back && !up && !down && vel.lengthSqr() < 0.0004) {
+			vel = Vec3.ZERO;
 		}
 
 		player.setDeltaMovement(vel);

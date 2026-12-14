@@ -11,8 +11,11 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.PlayerLookup;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -26,6 +29,9 @@ import org.slf4j.LoggerFactory;
 public class SupermanFlight implements ModInitializer {
 	public static final String MOD_ID = "supermanflight";
 	public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
+
+	/** Etiqueta que se guarda en el jugador (dentro de su mundo) para darle el libro de guía solo una vez. */
+	private static final String GUIDE_TAG = "supermanflight_guide";
 
 	/** Jugadores que ahora mismo tienen el vuelo activado (según lo que avisa su cliente). */
 	private static final Set<UUID> FLYING_PLAYERS = ConcurrentHashMap.newKeySet();
@@ -75,6 +81,21 @@ public class SupermanFlight implements ModInitializer {
 					player.fallDistance = 0;
 				}
 			}
+		});
+
+		// Al entrar por primera vez a un mundo, el jugador recibe el libro con la guía (en español e inglés).
+		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+			ServerPlayer player = handler.player;
+			if (player.getTags().contains(GUIDE_TAG)) {
+				return;
+			}
+			player.addTag(GUIDE_TAG);
+			ItemStack book = GuideBook.create();
+			if (!player.getInventory().add(book)) {
+				player.drop(book, false);
+			}
+			player.sendSystemMessage(Component.translatable("message.supermanflight.guide")
+				.withStyle(ChatFormatting.AQUA));
 		});
 
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) ->

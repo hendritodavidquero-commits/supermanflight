@@ -1,7 +1,11 @@
 {
 	"key.supermanflight.toggle": "Activar / desactivar vuelo",
+	"key.supermanflight.brake": "Frenado en seco / Aterrizaje heroico",
 	"key.categories.supermanflight": "Superman Flight",
-	"message.supermanflight.on": "Vuelo activado",
+	"message.supermanflight.on": "¡Vuelo activado! ¡Arriba, arriba y lejos!",
 	"message.supermanflight.off": "Vuelo desactivado",
-	"message.supermanflight.cannot": "No puedes volar ahora mismo"
+	"message.supermanflight.cannot": "No puedes volar ahora mismo",
+	"message.supermanflight.brake": "¡Frenado en seco!",
+	"message.supermanflight.slam": "¡Aterrizaje heroico!",
+	"message.supermanflight.guide": "\u2726 ¡Bienvenido! Recibiste el libro con la guía de Superman Flight (míralo en tu inventario) \u2726"
 }

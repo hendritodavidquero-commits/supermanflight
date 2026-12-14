@@ -1,5 +1,9 @@
 # Superman Flight (Fabric 1.21)
 
+Mod de StrixMc / Mod by StrixMc.
+(Este mod fue hecho con ayuda de Claude; no sé programar lol, pero igual quise traerles un mod: ¡mi primer mod! xd)
+(This mod was made with Claude's help; I can't code lol, but I still wanted to bring you a mod: my first mod! xd)
+
 Mod de vuelo estilo Superman para Minecraft 1.21 (Fabric):
 
 - Despegue desde el suelo.
@@ -17,6 +21,13 @@ Mod de vuelo estilo Superman para Minecraft 1.21 (Fabric):
 - Primera persona: se ven los dos brazos mientras vuelas (más bajos en idle, adelantados al volar).
 - Vuelo supersónico: a velocidad máxima la cámara tiembla ligeramente (solo visual, el control no cambia) y
   al cruzar la barrera del sonido hay estampido sónico (partícula + sonido) con un golpe de FOV.
+- Frenado en seco y aterrizaje heroico (tecla X): frenas de golpe en pleno vuelo y, ya parado, te lanzas en
+  picada y aterrizas con impacto (onda de polvo, sonido, sacudida y pose agachada). Sin daño de caída.
+- Flotación estable: sin empuje te quedas totalmente quieto en el aire, con una animación suave de flotar.
+- Mensajes de vuelo con degradado de color y adornos.
+- Libro de guía: al entrar por primera vez a un mundo recibes un libro con las instrucciones y los créditos,
+  en español y en inglés (por separado). Si lo pierdes, escribe `/tag @s remove supermanflight_guide`
+  y vuelve a entrar al mundo para recibirlo otra vez.
 - Estela: hilo de energía y vapor detrás del personaje, chispas eléctricas a velocidad supersónica
   y motas de viento que pasan delante de ti.
 
@@ -29,6 +40,7 @@ Mod de vuelo estilo Superman para Minecraft 1.21 (Fabric):
 | Ctrl (correr) + W | Impulso: velocidad máxima mucho mayor |
 | S | Frenar |
 | Espacio / Shift | Subir / bajar en vertical (para flotar con precisión) |
+| X | Frenado en seco (en movimiento). Pulsa X otra vez ya parado: aterrizaje heroico en picada |
 | (soltar todo) | Inercia: te frenas poco a poco y acabas flotando |
 
 Para aterrizar: baja hasta tocar el suelo sin pulsar W ni Espacio.
@@ -46,7 +58,7 @@ renombrar este zip a .jar NO funciona: hay que compilarlo primero.
 2. Abre una terminal en esta carpeta y ejecuta:
    - Windows:   `gradlew build`
    - Mac/Linux: `./gradlew build`
-3. Tu mod queda en `build/libs/supermanflight-1.2.0.jar` (NO uses el que acaba en `-sources`).
+3. Tu mod queda en `build/libs/supermanflight-1.3.0.jar` (NO uses el que acaba en `-sources`).
    La primera vez tarda varios minutos porque descarga Minecraft y las librerías.
 
 ### Opción B: sin instalar nada (GitHub)
@@ -73,6 +85,7 @@ Cambia los números y vuelve a compilar. Por ejemplo:
 - `SUPERSONIC_SPEED` y `SHAKE_MAX_DEG`: desde qué velocidad tiembla la cámara y cuánto (0 = sin temblor).
 - `SONIC_BOOM_EFFECT = false` quita el estampido; `TRAIL_ENABLED = false` quita la estela.
 - `IDLE_SPEED` / `FLY_POSE_SPEED`: velocidades a las que cambia entre idle y volando.
+- `HEROIC_MIN_IMPACT`, `SLAM_SPEED`, `IMPACT_EFFECT`, `HARD_BRAKE`: aterrizaje heroico y frenado en seco.
 - `FP_FLY_*` / `FP_IDLE_*`: posición de los brazos en primera persona (si se ven muy altos o muy
   pegados, cambia estos números).
 Si la cámara se inclina al revés en los giros, cambia `ROLL_SIGN` a `-1.0f`.
